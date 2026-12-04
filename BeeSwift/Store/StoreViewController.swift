@@ -13,7 +13,18 @@ class StoreViewController: UIViewController {
   private let cellReuseIdentifier = "storeProductCell"
   private var products: [Product] = []
 
-  private enum Section: Int, CaseIterable { case products }
+  private enum Section: Int, CaseIterable {
+    case products
+    case subscriptionLinks
+  }
+
+  /// Rows App Review requires next to auto-renewable subscriptions (guidelines 3.1.1 and 3.1.2).
+  private enum SubscriptionLink: Int, CaseIterable {
+    case restore
+    case manage
+    case terms
+    case privacy
+  }
 
   init(storeManager: StoreManager) {
     self.storeManager = storeManager
@@ -68,6 +79,60 @@ class StoreViewController: UIViewController {
     }
   }
 
+  private func restore() {
+    MBProgressHUD.showAdded(to: self.view, animated: true)
+    Task { @MainActor in
+      do {
+        try await storeManager.restorePurchases()
+        // TODO: Status copy. Conveys: purchases made with this Apple ID were restored to your Beeminder account.
+        statusLabel.text = "Emptiones restitutae sunt."
+      } catch { statusLabel.text = error.localizedDescription }
+      MBProgressHUD.hide(for: self.view, animated: true)
+    }
+  }
+
+  private func manageSubscriptions() {
+    Task { @MainActor in
+      do { try await AppStore.showManageSubscriptions(in: self.view.window!.windowScene!) } catch {
+        statusLabel.text = error.localizedDescription
+      }
+    }
+  }
+
+  private func open(path: String) {
+    UIApplication.shared.open(URL(string: "\(ServiceLocator.requestManager.baseURLString)\(path)")!)
+  }
+
+  private static func title(for link: SubscriptionLink) -> String {
+    switch link {
+    // TODO: Row title. Conveys: restore purchases made with this Apple ID.
+    case .restore: return "Emptiones restituere"
+    // TODO: Row title. Conveys: change or cancel your App Store subscription.
+    case .manage: return "Subscriptionem administrare"
+    // TODO: Row title. Conveys: terms of use (link to Beeminder's terms).
+    case .terms: return "Condiciones usus"
+    // TODO: Row title. Conveys: privacy policy (link to Beeminder's privacy policy).
+    case .privacy: return "Ratio secreti"
+    }
+  }
+
+  /// "/ 1 month" style suffix App Review wants beside a subscription's price. Nil for anything not a subscription.
+  private static func periodText(_ product: Product) -> String? {
+    product.subscription.map { subscription in
+      let period = subscription.subscriptionPeriod
+      // TODO: Price suffix. Conveys: the billing period, e.g. "every 1 month" / "every 1 year".
+      let unit: String =
+        switch period.unit {
+        case .day: "dies"
+        case .week: "hebdomades"
+        case .month: "menses"
+        case .year: "anni"
+        @unknown default: fatalError("Unknown subscription period unit: \(period.unit)")
+        }
+      return "/ \(period.value) \(unit)"
+    }
+  }
+
   private static func message(for outcome: StoreManager.PurchaseOutcome) -> String {
     switch outcome {
     // TODO: Status copy. Conveys: the purchase went through and has been added to your Beeminder account.
@@ -86,6 +151,7 @@ extension StoreViewController: UITableViewDataSource, UITableViewDelegate {
   func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
     switch Section(rawValue: section)! {
     case .products: return products.count
+    case .subscriptionLinks: return SubscriptionLink.allCases.count
     }
   }
 
@@ -95,8 +161,12 @@ extension StoreViewController: UITableViewDataSource, UITableViewDelegate {
     switch Section(rawValue: indexPath.section)! {
     case .products:
       let product = products[indexPath.row]
-      content.text = "\(product.displayName): \(product.displayPrice)"
+      content.text = ["\(product.displayName): \(product.displayPrice)", Self.periodText(product)].compactMap { $0 }
+        .joined(separator: " ")
       content.secondaryText = product.description
+    case .subscriptionLinks:
+      content.text = Self.title(for: SubscriptionLink(rawValue: indexPath.row)!)
+      content.textProperties.color = .systemBlue
     }
     cell.contentConfiguration = content
     return cell
@@ -106,6 +176,13 @@ extension StoreViewController: UITableViewDataSource, UITableViewDelegate {
     tableView.deselectRow(at: indexPath, animated: true)
     switch Section(rawValue: indexPath.section)! {
     case .products: buy(products[indexPath.row])
+    case .subscriptionLinks:
+      switch SubscriptionLink(rawValue: indexPath.row)! {
+      case .restore: restore()
+      case .manage: manageSubscriptions()
+      case .terms: open(path: "/terms")
+      case .privacy: open(path: "/privacy")
+      }
     }
   }
 }
