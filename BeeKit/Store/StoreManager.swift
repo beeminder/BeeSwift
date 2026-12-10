@@ -5,11 +5,12 @@ import StoreKit
 /// Loads App Store products, buys them, and hands each completed transaction to the Beeminder server.
 ///
 /// A transaction is finished (told to StoreKit as delivered) only after `StoreBackend.submit` succeeds. Anything
-/// unfinished is redelivered by StoreKit, which `listenForTransactions` picks up at launch.
+/// unfinished is kept by StoreKit: `listenForTransactions` picks it up at launch and `deliverUnfinished` on demand.
 public final class StoreManager {
   private let logger = Logger(subsystem: "com.beeminder.beeminder", category: "StoreManager")
   private let backend: StoreBackend
   private let productIDs: [String]
+  private let deliveries = DeliveryGate()
 
   public enum PurchaseOutcome: Equatable {
     case purchased
@@ -46,13 +47,46 @@ public final class StoreManager {
   }
 
   /// Sends a transaction to the server, then finishes it. Throws, leaving it unfinished, if either step fails.
+  ///
+  /// Deliveries run one at a time. The launch listener, a purchase, and `deliverUnfinished` can all hold the same
+  /// transaction, and the server must never be sent one transaction twice at the same moment.
   public func deliver(_ verification: VerificationResult<Transaction>) async throws {
+    await deliveries.enter()
+    do {
+      try await submitAndFinish(verification)
+      await deliveries.leave()
+    } catch {
+      await deliveries.leave()
+      throw error
+    }
+  }
+
+  private func submitAndFinish(_ verification: VerificationResult<Transaction>) async throws {
     switch verification {
     case .unverified(_, let error): throw StoreError.unverified(error.localizedDescription)
     case .verified(let transaction):
       try await backend.submit(signedTransaction: verification.jwsRepresentation)
       await transaction.finish()
     }
+  }
+
+  /// Delivers every transaction StoreKit still holds as unfinished: purchases Apple has charged for that the server
+  /// had not accepted when the app last tried. Returns how many were delivered. Tries them all, then throws the
+  /// first failure if there was one; the ones that failed stay unfinished.
+  public func deliverUnfinished() async throws -> Int {
+    var delivered = 0
+    var firstFailure: Error?
+    for await verification in Transaction.unfinished {
+      do {
+        try await deliver(verification)
+        delivered += 1
+      } catch {
+        logger.error("Failed to deliver transaction \(verification.unsafePayloadValue.id): \(error, privacy: .public)")
+        if firstFailure == nil { firstFailure = error }
+      }
+    }
+    if let firstFailure { throw firstFailure }
+    return delivered
   }
 
   /// Delivers every transaction StoreKit reports from outside a purchase call: transactions left unfinished by
@@ -68,4 +102,20 @@ public final class StoreManager {
       logger.error("Failed to deliver transaction \(verification.unsafePayloadValue.id): \(error, privacy: .public)")
     }
   }
+}
+
+/// Lets one caller through at a time, in arrival order.
+actor DeliveryGate {
+  private var occupied = false
+  private var waiting: [CheckedContinuation<Void, Never>] = []
+
+  func enter() async {
+    if !occupied {
+      occupied = true
+      return
+    }
+    await withCheckedContinuation { waiting.append($0) }
+  }
+
+  func leave() { if waiting.isEmpty { occupied = false } else { waiting.removeFirst().resume() } }
 }

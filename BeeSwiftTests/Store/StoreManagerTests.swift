@@ -8,11 +8,15 @@ import XCTest
 final class FakeStoreBackend: StoreBackend {
   let token = UUID()
   var submittedJWS: [String] = []
+  var failToken = false
   var failSubmit = false
 
   struct SubmitFailed: Error {}
 
-  func appAccountToken() async throws -> UUID { token }
+  func appAccountToken() async throws -> UUID {
+    if failToken { throw StoreError.invalidAccountToken }
+    return token
+  }
   func submit(signedTransaction jws: String) async throws {
     if failSubmit { throw SubmitFailed() }
     submittedJWS.append(jws)
@@ -89,15 +93,72 @@ final class StoreManagerTests: XCTestCase {
     } catch let error as StoreError { XCTAssertEqual(error, .missingProducts(["test.nonexistent"])) }
   }
 
-  // Replicata: buy with the placeholder backend. Expectata: it refuses before Apple charges anything.
-  func testUnbuiltBackendRefusesBeforeCharging() async throws {
-    let manager = StoreManager(backend: UnbuiltStoreBackend(), productIDs: [consumableID])
+  // Replicata: buy while the server cannot say whose account it is. Expectata: the purchase throws before Apple
+  // charges anything.
+  func testFailedAccountTokenRefusesBeforeCharging() async throws {
+    let backend = FakeStoreBackend()
+    backend.failToken = true
+    let manager = StoreManager(backend: backend, productIDs: [consumableID])
     let product = try await manager.products()[0]
     do {
       _ = try await manager.purchase(product)
-      XCTFail("purchase should throw with the unbuilt backend")
-    } catch let error as StoreError { XCTAssertEqual(error, .backendNotBuilt) }
+      XCTFail("purchase should throw when the account token cannot be fetched")
+    } catch let error as StoreError { XCTAssertEqual(error, .invalidAccountToken) }
     XCTAssertEqual(session.allTransactions().count, 0)
+  }
+
+  // Replicata: a purchase the server rejected, then the server recovers and the store screen sweeps unfinished
+  // transactions. Expectata: the sweep submits that transaction once and finishes it.
+  func testDeliverUnfinishedSubmitsAndFinishesAnEarlierFailure() async throws {
+    let backend = FakeStoreBackend()
+    backend.failSubmit = true
+    let manager = StoreManager(backend: backend, productIDs: [consumableID])
+    let product = try await manager.products()[0]
+    do {
+      _ = try await manager.purchase(product)
+      XCTFail("purchase should throw when the server rejects the transaction")
+    } catch is FakeStoreBackend.SubmitFailed {}
+
+    backend.failSubmit = false
+    let delivered = try await manager.deliverUnfinished()
+
+    XCTAssertEqual(delivered, 1)
+    XCTAssertEqual(backend.submittedJWS.count, 1)
+    XCTAssertEqual(try jwsPayload(backend.submittedJWS[0])["productId"] as? String, consumableID)
+    let unfinished = await unfinishedProductIDs()
+    XCTAssertEqual(unfinished, [])
+  }
+
+  // Replicata: sweep unfinished transactions while the server still rejects them. Expectata: the sweep throws and
+  // the transaction stays unfinished for the next try.
+  func testDeliverUnfinishedThrowsAndKeepsWhatTheServerStillRejects() async throws {
+    let backend = FakeStoreBackend()
+    backend.failSubmit = true
+    let manager = StoreManager(backend: backend, productIDs: [consumableID])
+    let product = try await manager.products()[0]
+    do {
+      _ = try await manager.purchase(product)
+      XCTFail("purchase should throw when the server rejects the transaction")
+    } catch is FakeStoreBackend.SubmitFailed {}
+
+    do {
+      _ = try await manager.deliverUnfinished()
+      XCTFail("deliverUnfinished should throw while the server rejects the transaction")
+    } catch is FakeStoreBackend.SubmitFailed {}
+
+    let unfinished = await unfinishedProductIDs()
+    XCTAssertEqual(unfinished, [consumableID])
+  }
+
+  // Replicata: sweep with nothing unfinished. Expectata: nothing is sent to the server.
+  func testDeliverUnfinishedWithNothingPendingSubmitsNothing() async throws {
+    let backend = FakeStoreBackend()
+    let manager = StoreManager(backend: backend, productIDs: [consumableID])
+
+    let delivered = try await manager.deliverUnfinished()
+
+    XCTAssertEqual(delivered, 0)
+    XCTAssertEqual(backend.submittedJWS, [])
   }
 
   private func unfinishedProductIDs() async -> [String] {

@@ -5,7 +5,7 @@
   ],
   "products" : [
     {
-      "displayPrice" : "9.99",
+      "displayPrice" : "12.00",
       "familyShareable" : false,
       "internalID" : "6B1E2C41",
       "localizations" : [
@@ -17,36 +17,6 @@
       ],
       "productID" : "com.beeminder.beeminder.honey10",
       "referenceName" : "Honey 10",
-      "type" : "Consumable"
-    },
-    {
-      "displayPrice" : "24.99",
-      "familyShareable" : false,
-      "internalID" : "6B1E2C42",
-      "localizations" : [
-        {
-          "description" : "Mel pecuniarium",
-          "displayName" : "Mel XXV",
-          "locale" : "en_US"
-        }
-      ],
-      "productID" : "com.beeminder.beeminder.honey25",
-      "referenceName" : "Honey 25",
-      "type" : "Consumable"
-    },
-    {
-      "displayPrice" : "49.99",
-      "familyShareable" : false,
-      "internalID" : "6B1E2C43",
-      "localizations" : [
-        {
-          "description" : "Mel pecuniarium",
-          "displayName" : "Mel L",
-          "locale" : "en_US"
-        }
-      ],
-      "productID" : "com.beeminder.beeminder.honey50",
-      "referenceName" : "Honey 50",
       "type" : "Consumable"
     }
   ],

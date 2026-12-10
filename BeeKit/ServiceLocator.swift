@@ -33,5 +33,5 @@ public class ServiceLocator {
     goalManager: goalManager,
     container: persistentContainer,
   )
-  public static let storeManager = StoreManager(backend: UnbuiltStoreBackend())
+  public static let storeManager = StoreManager(backend: BeeminderStoreBackend(requestManager: requestManager))
 }

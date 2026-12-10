@@ -50,6 +50,10 @@ class StoreViewController: UIViewController {
   private func loadProducts() {
     MBProgressHUD.showAdded(to: self.view, animated: true)
     Task { @MainActor in
+      // First retry anything Apple has charged for that the server had not accepted, e.g. after a dropped request.
+      do {
+        if try await storeManager.deliverUnfinished() > 0 { statusLabel.text = Self.message(for: .purchased) }
+      } catch { statusLabel.text = error.localizedDescription }
       do { products = try await storeManager.products() } catch { statusLabel.text = error.localizedDescription }
       tableView.reloadData()
       MBProgressHUD.hide(for: self.view, animated: true)

@@ -5,8 +5,9 @@ public enum StoreError: LocalizedError, Equatable {
   case missingProducts([String])
   /// StoreKit could not verify Apple's signature on a transaction.
   case unverified(String)
-  /// The server endpoints in `UnbuiltStoreBackend` do not exist yet.
-  case backendNotBuilt
+  /// The server's answer to "who is this user, to the App Store" held no usable UUID. Thrown before Apple is asked
+  /// to charge anything.
+  case invalidAccountToken
 
   public var errorDescription: String? {
     switch self {
@@ -14,8 +15,10 @@ public enum StoreError: LocalizedError, Equatable {
     case .missingProducts(let ids): return "Merces in taberna desunt: \(ids.joined(separator: ", "))"
     // TODO: Error copy. Conveys: Apple's signature on this purchase didn't check out, so nothing was credited.
     case .unverified(let reason): return "Emptio probari non potuit: \(reason)"
-    // TODO: Error copy. Conveys: purchases aren't connected to Beeminder accounts yet.
-    case .backendNotBuilt: return "Emptiones nondum cum rationibus Beeminder coniunctae sunt."
+    // TODO:RUS Error copy. Conveys: Beeminder's server didn't say which account the purchase is for, so the purchase
+    // was not started and nothing was charged.
+    case .invalidAccountToken:
+      return "Сервер Beeminder не сообщил, на какой аккаунт оформить покупку. Деньги не списаны."
     }
   }
 }
