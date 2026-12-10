@@ -8,6 +8,7 @@ import UIKit
 /// App Store Connect, so the only copy here is the title and status messages.
 class StoreViewController: UIViewController {
   private let storeManager: StoreManager
+  private let balanceLabel = BSLabel()
   private let statusLabel = BSLabel()
   private let tableView = UITableView(frame: .zero, style: .insetGrouped)
   private let cellReuseIdentifier = "storeProductCell"
@@ -23,15 +24,22 @@ class StoreViewController: UIViewController {
 
   override func viewDidLoad() {
     super.viewDidLoad()
-    // TODO: Screen title. Conveys: the in-app store.
-    self.title = "Taberna"
+    self.title = "Store"
     self.view.backgroundColor = .systemBackground
+
+    balanceLabel.numberOfLines = 0
+    balanceLabel.textAlignment = .center
+    self.view.addSubview(balanceLabel)
+    balanceLabel.snp.makeConstraints { make in
+      make.top.equalTo(self.view.safeAreaLayoutGuide.snp.top).offset(10)
+      make.left.right.equalTo(self.view.safeAreaLayoutGuide).inset(20)
+    }
 
     statusLabel.numberOfLines = 0
     statusLabel.textAlignment = .center
     self.view.addSubview(statusLabel)
     statusLabel.snp.makeConstraints { make in
-      make.top.equalTo(self.view.safeAreaLayoutGuide.snp.top).offset(10)
+      make.top.equalTo(balanceLabel.snp.bottom).offset(10)
       make.left.right.equalTo(self.view.safeAreaLayoutGuide).inset(20)
     }
 
@@ -52,8 +60,13 @@ class StoreViewController: UIViewController {
     Task { @MainActor in
       // First retry anything Apple has charged for that the server had not accepted, e.g. after a dropped request.
       do {
-        if try await storeManager.deliverUnfinished() > 0 { statusLabel.text = Self.message(for: .purchased) }
+        let credited = try await storeManager.deliverUnfinished().compactMap { settlement -> String? in
+          guard case .credited(let amountText) = settlement else { return nil }
+          return Self.message(for: .purchased(amountText: amountText))
+        }
+        if !credited.isEmpty { statusLabel.text = credited.joined(separator: "\n") }
       } catch { statusLabel.text = error.localizedDescription }
+      do { try await showBalance() } catch { statusLabel.text = error.localizedDescription }
       do { products = try await storeManager.products() } catch { statusLabel.text = error.localizedDescription }
       tableView.reloadData()
       MBProgressHUD.hide(for: self.view, animated: true)
@@ -64,22 +77,31 @@ class StoreViewController: UIViewController {
     MBProgressHUD.showAdded(to: self.view, animated: true)
     tableView.isUserInteractionEnabled = false
     Task { @MainActor in
-      do { statusLabel.text = Self.message(for: try await storeManager.purchase(product)) } catch {
-        statusLabel.text = error.localizedDescription
-      }
+      do {
+        let outcome = try await storeManager.purchase(product)
+        statusLabel.text = Self.message(for: outcome)
+        // The purchase is already credited, so a failure to re-read the balance must not replace the success
+        // message with an error. showBalance has blanked the label, which is the honest thing to show.
+        if case .purchased = outcome { try? await showBalance() }
+      } catch { statusLabel.text = error.localizedDescription }
       tableView.isUserInteractionEnabled = true
       MBProgressHUD.hide(for: self.view, animated: true)
     }
   }
 
+  /// Shows the balance the server reports. If that fails, blanks the label rather than leave a stale amount on
+  /// screen, and throws so the caller decides what to say.
+  private func showBalance() async throws {
+    balanceLabel.text = nil
+    balanceLabel.text = "Honey Money balance: \(try await storeManager.honeyBalanceText())"
+  }
+
   private static func message(for outcome: StoreManager.PurchaseOutcome) -> String {
     switch outcome {
-    // TODO: Status copy. Conveys: the purchase went through and has been added to your Beeminder account.
-    case .purchased: return "Gratias! Emptio rationi tuae addita est."
-    // TODO: Status copy. Conveys: the purchase was cancelled; nothing was charged.
-    case .cancelled: return "Emptio omissa est. Nihil solutum est."
-    // TODO: Status copy. Conveys: the purchase is waiting for approval (e.g. Ask to Buy) and will complete later.
-    case .pending: return "Emptio approbationem exspectat."
+    case .purchased(let amountText): return "Success. Your Beeminder account has been credited \(amountText)."
+    case .cancelled: return "Transaction cancelled. Nothing purchased."
+    // Waiting on something outside the app, e.g. Ask to Buy. It completes later without the user doing anything here.
+    case .pending: return "Waiting for approval."
     }
   }
 }

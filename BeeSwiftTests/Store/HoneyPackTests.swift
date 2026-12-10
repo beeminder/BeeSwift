@@ -33,7 +33,7 @@ final class HoneyPackTests: XCTestCase {
     let products = try await manager.products()
     for product in products + products {
       let outcome = try await manager.purchase(product)
-      XCTAssertEqual(outcome, .purchased)
+      XCTAssertEqual(outcome, .purchased(amountText: "H$10"))
     }
     let submittedIDs = try backend.submittedJWS.map { try jwsPayload($0)["productId"] as? String }
     XCTAssertEqual(submittedIDs, StoreCatalog.honeyPackIDs + StoreCatalog.honeyPackIDs)

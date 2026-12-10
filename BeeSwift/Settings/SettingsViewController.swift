@@ -150,8 +150,7 @@ extension SettingsViewController: UITableViewDataSource, UITableViewDelegate {
       cell.imageName = "clock"
       cell.accessoryType = .none
     case 3:
-      // TODO: Row title. Conveys: open the in-app store (buy with Apple's in-app purchase).
-      cell.title = "Taberna"
+      cell.title = "Store"
       cell.imageName = "cart"
       cell.accessoryType = .disclosureIndicator
     case 4:

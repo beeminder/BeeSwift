@@ -13,7 +13,8 @@ public final class StoreManager {
   private let deliveries = DeliveryGate()
 
   public enum PurchaseOutcome: Equatable {
-    case purchased
+    /// Bought, and the server holds the honey. The text is the amount credited, as the server writes it.
+    case purchased(amountText: String)
     case cancelled
     /// Waiting on something outside the app, e.g. Ask to Buy. StoreKit delivers it later via Transaction.updates.
     case pending
@@ -33,53 +34,69 @@ public final class StoreManager {
     return productIDs.map { byID[$0]! }
   }
 
+  /// The user's Honey Money balance, as text the server has already formatted for display.
+  public func honeyBalanceText() async throws -> String { try await backend.account().honeyBalanceText }
+
   public func purchase(_ product: Product) async throws -> PurchaseOutcome {
-    let token = try await backend.appAccountToken()
+    let token = try await backend.account().appAccountToken
     let result = try await product.purchase(options: [.appAccountToken(token)])
     switch result {
     case .success(let verification):
-      try await deliver(verification)
-      return .purchased
+      switch try await deliver(verification) {
+      case .credited(let amountText): return .purchased(amountText: amountText)
+      // Apple revokes only what it has refunded, which cannot be true of a purchase made a moment ago. If it ever
+      // is, the truthful report is that nothing was bought.
+      case .revoked: return .cancelled
+      }
     case .userCancelled: return .cancelled
     case .pending: return .pending
     @unknown default: fatalError("Unknown StoreKit purchase result: \(result)")
     }
   }
 
-  /// Sends a transaction to the server, then finishes it. Throws, leaving it unfinished, if either step fails.
+  /// Sends a transaction to the server, then finishes it, and returns what the server did with it. Throws, leaving
+  /// it unfinished, if either step fails.
   ///
   /// Deliveries run one at a time. The launch listener, a purchase, and `deliverUnfinished` can all hold the same
   /// transaction, and the server must never be sent one transaction twice at the same moment.
-  public func deliver(_ verification: VerificationResult<Transaction>) async throws {
+  @discardableResult
+  public func deliver(_ verification: VerificationResult<Transaction>) async throws -> StoreSettlement {
     await deliveries.enter()
     do {
-      try await submitAndFinish(verification)
+      let settlement = try await submitAndFinish(verification)
       await deliveries.leave()
+      return settlement
     } catch {
       await deliveries.leave()
       throw error
     }
   }
 
-  private func submitAndFinish(_ verification: VerificationResult<Transaction>) async throws {
+  private func submitAndFinish(_ verification: VerificationResult<Transaction>) async throws -> StoreSettlement {
     switch verification {
     case .unverified(_, let error): throw StoreError.unverified(error.localizedDescription)
     case .verified(let transaction):
-      try await backend.submit(signedTransaction: verification.jwsRepresentation)
+      let settlement: StoreSettlement
+      do { settlement = try await backend.submit(signedTransaction: verification.jwsRepresentation) } catch {
+        // Apple has the money and the server does not have the transaction. The user is told exactly that, whatever
+        // went wrong; what went wrong goes in the log.
+        logger.error("Server did not accept transaction \(transaction.id): \(error, privacy: .public)")
+        throw StoreError.notCredited
+      }
       await transaction.finish()
+      return settlement
     }
   }
 
   /// Delivers every transaction StoreKit still holds as unfinished: purchases Apple has charged for that the server
-  /// had not accepted when the app last tried. Returns how many were delivered. Tries them all, then throws the
-  /// first failure if there was one; the ones that failed stay unfinished.
-  public func deliverUnfinished() async throws -> Int {
-    var delivered = 0
+  /// had not accepted when the app last tried. Returns what the server did with each one it accepted. Tries them
+  /// all, then throws the first failure if there was one; the ones that failed stay unfinished.
+  public func deliverUnfinished() async throws -> [StoreSettlement] {
+    var delivered: [StoreSettlement] = []
     var firstFailure: Error?
     for await verification in Transaction.unfinished {
       do {
-        try await deliver(verification)
-        delivered += 1
+        delivered.append(try await deliver(verification))
       } catch {
         logger.error("Failed to deliver transaction \(verification.unsafePayloadValue.id): \(error, privacy: .public)")
         if firstFailure == nil { firstFailure = error }

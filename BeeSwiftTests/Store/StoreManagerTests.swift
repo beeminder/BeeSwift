@@ -8,18 +8,21 @@ import XCTest
 final class FakeStoreBackend: StoreBackend {
   let token = UUID()
   var submittedJWS: [String] = []
-  var failToken = false
+  var balanceText = "H$0"
+  var failAccount = false
   var failSubmit = false
+  var settlement = StoreSettlement.credited(amountText: "H$10")
 
   struct SubmitFailed: Error {}
 
-  func appAccountToken() async throws -> UUID {
-    if failToken { throw StoreError.invalidAccountToken }
-    return token
+  func account() async throws -> StoreAccount {
+    if failAccount { throw StoreError.invalidAccount }
+    return StoreAccount(appAccountToken: token, honeyBalanceText: balanceText)
   }
-  func submit(signedTransaction jws: String) async throws {
+  func submit(signedTransaction jws: String) async throws -> StoreSettlement {
     if failSubmit { throw SubmitFailed() }
     submittedJWS.append(jws)
+    return settlement
   }
 }
 
@@ -58,7 +61,7 @@ final class StoreManagerTests: XCTestCase {
 
     let outcome = try await manager.purchase(product)
 
-    XCTAssertEqual(outcome, .purchased)
+    XCTAssertEqual(outcome, .purchased(amountText: "H$10"))
     XCTAssertEqual(backend.submittedJWS.count, 1)
     let payload = try jwsPayload(backend.submittedJWS[0])
     XCTAssertEqual(payload["productId"] as? String, consumableID)
@@ -78,7 +81,7 @@ final class StoreManagerTests: XCTestCase {
     do {
       _ = try await manager.purchase(product)
       XCTFail("purchase should throw when the server rejects the transaction")
-    } catch is FakeStoreBackend.SubmitFailed {}
+    } catch let error as StoreError { XCTAssertEqual(error, .notCredited) }
 
     let unfinished = await unfinishedProductIDs()
     XCTAssertEqual(unfinished, [consumableID])
@@ -93,17 +96,28 @@ final class StoreManagerTests: XCTestCase {
     } catch let error as StoreError { XCTAssertEqual(error, .missingProducts(["test.nonexistent"])) }
   }
 
+  // Replicata: ask for the balance. Expectata: the server's text, untouched.
+  func testHoneyBalanceTextIsTheServersText() async throws {
+    let backend = FakeStoreBackend()
+    backend.balanceText = "H$12.50"
+    let manager = StoreManager(backend: backend, productIDs: [consumableID])
+
+    let text = try await manager.honeyBalanceText()
+
+    XCTAssertEqual(text, "H$12.50")
+  }
+
   // Replicata: buy while the server cannot say whose account it is. Expectata: the purchase throws before Apple
   // charges anything.
-  func testFailedAccountTokenRefusesBeforeCharging() async throws {
+  func testFailedAccountRefusesBeforeCharging() async throws {
     let backend = FakeStoreBackend()
-    backend.failToken = true
+    backend.failAccount = true
     let manager = StoreManager(backend: backend, productIDs: [consumableID])
     let product = try await manager.products()[0]
     do {
       _ = try await manager.purchase(product)
-      XCTFail("purchase should throw when the account token cannot be fetched")
-    } catch let error as StoreError { XCTAssertEqual(error, .invalidAccountToken) }
+      XCTFail("purchase should throw when the account cannot be fetched")
+    } catch let error as StoreError { XCTAssertEqual(error, .invalidAccount) }
     XCTAssertEqual(session.allTransactions().count, 0)
   }
 
@@ -117,12 +131,12 @@ final class StoreManagerTests: XCTestCase {
     do {
       _ = try await manager.purchase(product)
       XCTFail("purchase should throw when the server rejects the transaction")
-    } catch is FakeStoreBackend.SubmitFailed {}
+    } catch let error as StoreError { XCTAssertEqual(error, .notCredited) }
 
     backend.failSubmit = false
     let delivered = try await manager.deliverUnfinished()
 
-    XCTAssertEqual(delivered, 1)
+    XCTAssertEqual(delivered, [.credited(amountText: "H$10")])
     XCTAssertEqual(backend.submittedJWS.count, 1)
     XCTAssertEqual(try jwsPayload(backend.submittedJWS[0])["productId"] as? String, consumableID)
     let unfinished = await unfinishedProductIDs()
@@ -139,15 +153,36 @@ final class StoreManagerTests: XCTestCase {
     do {
       _ = try await manager.purchase(product)
       XCTFail("purchase should throw when the server rejects the transaction")
-    } catch is FakeStoreBackend.SubmitFailed {}
+    } catch let error as StoreError { XCTAssertEqual(error, .notCredited) }
 
     do {
       _ = try await manager.deliverUnfinished()
       XCTFail("deliverUnfinished should throw while the server rejects the transaction")
-    } catch is FakeStoreBackend.SubmitFailed {}
+    } catch let error as StoreError { XCTAssertEqual(error, .notCredited) }
 
     let unfinished = await unfinishedProductIDs()
     XCTAssertEqual(unfinished, [consumableID])
+  }
+
+  // Replicata: a purchase the server rejected is refunded by Apple before the next sweep, so the server now answers
+  // "revoked". Expectata: the sweep reports it as revoked, not credited, and finishes it so it is not sent again.
+  func testDeliverUnfinishedFinishesWhatTheServerCallsRevoked() async throws {
+    let backend = FakeStoreBackend()
+    backend.failSubmit = true
+    let manager = StoreManager(backend: backend, productIDs: [consumableID])
+    let product = try await manager.products()[0]
+    do {
+      _ = try await manager.purchase(product)
+      XCTFail("purchase should throw when the server rejects the transaction")
+    } catch let error as StoreError { XCTAssertEqual(error, .notCredited) }
+
+    backend.failSubmit = false
+    backend.settlement = .revoked
+    let delivered = try await manager.deliverUnfinished()
+
+    XCTAssertEqual(delivered, [.revoked])
+    let unfinished = await unfinishedProductIDs()
+    XCTAssertEqual(unfinished, [])
   }
 
   // Replicata: sweep with nothing unfinished. Expectata: nothing is sent to the server.
@@ -157,7 +192,7 @@ final class StoreManagerTests: XCTestCase {
 
     let delivered = try await manager.deliverUnfinished()
 
-    XCTAssertEqual(delivered, 0)
+    XCTAssertEqual(delivered, [])
     XCTAssertEqual(backend.submittedJWS, [])
   }
 

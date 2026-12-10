@@ -5,20 +5,22 @@ public enum StoreError: LocalizedError, Equatable {
   case missingProducts([String])
   /// StoreKit could not verify Apple's signature on a transaction.
   case unverified(String)
-  /// The server's answer to "who is this user, to the App Store" held no usable UUID. Thrown before Apple is asked
-  /// to charge anything.
-  case invalidAccountToken
+  /// The server's answer to "who is this user, to the App Store" was unusable: no UUID token, or no balance. Thrown
+  /// before Apple is asked to charge anything.
+  case invalidAccount
+  /// Apple has charged for a purchase and the server has not accepted the transaction, whatever the reason. The
+  /// transaction stays unfinished, so it is retried at the next launch and whenever the store screen opens. If Apple
+  /// refunds the purchase the server answers "revoked" and the retries stop.
+  case notCredited
 
   public var errorDescription: String? {
     switch self {
-    // TODO: Error copy. Conveys: some products are missing from the App Store; lists their IDs.
-    case .missingProducts(let ids): return "Merces in taberna desunt: \(ids.joined(separator: ", "))"
-    // TODO: Error copy. Conveys: Apple's signature on this purchase didn't check out, so nothing was credited.
-    case .unverified(let reason): return "Emptio probari non potuit: \(reason)"
-    // TODO:RUS Error copy. Conveys: Beeminder's server didn't say which account the purchase is for, so the purchase
-    // was not started and nothing was charged.
-    case .invalidAccountToken:
-      return "Сервер Beeminder не сообщил, на какой аккаунт оформить покупку. Деньги не списаны."
+    case .missingProducts(let ids): return "Couldn't find that product (\(ids.joined(separator: ", ")))"
+    case .unverified(let reason): return "Error validating the transaction (\(reason))"
+    case .invalidAccount: return "Couldn't find that account"
+    case .notCredited:
+      return
+        "You have been charged but there was an error crediting your Beeminder account. We will continue to retry the credit unless you cancel the charge."
     }
   }
 }
