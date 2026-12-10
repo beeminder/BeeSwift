@@ -85,6 +85,10 @@ class MainCoordinator {
     )
     navigationController.pushViewController(settingsVC, animated: true)
   }
+  func showStore() {
+    let storeVC = StoreViewController(storeManager: ServiceLocator.storeManager)
+    navigationController.pushViewController(storeVC, animated: true)
+  }
   func showSignIn() {
     let signInVC = SignInViewController(
       currentUserManager: currentUserManager,
