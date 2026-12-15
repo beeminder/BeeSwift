@@ -56,6 +56,12 @@ import XCTest
 
     disclaimer.continueButton.sendActions(for: .touchUpInside)
 
+    // The swap to sign-in is animated, so the navigation stack changes a moment after the tap.
+    let deadline = Date().addingTimeInterval(2)
+    while !(navigationController.viewControllers.first is SignInViewController), Date() < deadline {
+      RunLoop.current.run(until: Date().addingTimeInterval(0.01))
+    }
+
     XCTAssertEqual(navigationController.viewControllers.count, 1)
     XCTAssertTrue(navigationController.viewControllers.first is SignInViewController)
   }

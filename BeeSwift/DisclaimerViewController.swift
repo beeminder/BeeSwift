@@ -5,16 +5,18 @@ import UIKit
 
 /// The first screen a signed-out user sees. Continuing leads to the sign-in screen.
 class DisclaimerViewController: UIViewController {
-  // Placeholder wording, kept together here so it can be replaced in one place.
-  static let titleText = "Прежде чем начать"  // TODO:RUS
+  static let titleText = "Before you begin"
   static let bodyText = """
-    Это временный текст. Здесь будут оговорки и предупреждения, которые нужно прочитать перед входом в приложение.
+    Welcome to the Beeminder Data Entry Companion app. Beeminder is a tight-knit community of nerds who want to get \
+    stuff done. What kind of stuff? Writing a PhD thesis, walking more, changing the cat box, or calling your mom -- \
+    among thousands of other things. If you like data and bee puns you'll fit right in.
 
-    Второй абзац временного текста: он нужен, чтобы показать, как на экране выглядят несколько абзацев подряд.
-
-    Третий абзац временного текста. Если текст не помещается на экране, его можно прокручивать.
-    """  // TODO:RUS
-  static let continueButtonTitle = "Продолжить"  // TODO:RUS
+    This is a feature-limited companion app. We provide it to facilitate your data entry including automatically \
+    sending Apple Health data to a graph, and for you to receive reminders about your goals. The Beeminder Data Entry \
+    Companion App does not collect your payment information or charge you money. (You can purchase Honey Money in the \
+    app as an in-app purchase.) You can disconnect your Apple Health data at any time.
+    """
+  static let continueButtonTitle = "And now we begin"
 
   let titleLabel = BSLabel()
   let bodyTextView = UITextView()
