@@ -1,0 +1,38 @@
+{
+  "identifier" : "6B1E2C40",
+  "nonRenewingSubscriptions" : [
+
+  ],
+  "products" : [
+    {
+      "displayPrice" : "12.00",
+      "familyShareable" : false,
+      "internalID" : "6B1E2C41",
+      "localizations" : [
+        {
+          "description" : "Mel pecuniarium",
+          "displayName" : "Mel X",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "com.beeminder.beeminder.honey10",
+      "referenceName" : "Honey 10",
+      "type" : "Consumable"
+    }
+  ],
+  "settings" : {
+    "_failTransactionsEnabled" : false,
+    "_locale" : "en_US",
+    "_storefront" : "USA",
+    "_storeKitErrors" : [
+
+    ]
+  },
+  "subscriptionGroups" : [
+
+  ],
+  "version" : {
+    "major" : 4,
+    "minor" : 0
+  }
+}

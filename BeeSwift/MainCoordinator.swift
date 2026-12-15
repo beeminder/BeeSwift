@@ -48,7 +48,7 @@ class MainCoordinator {
     navigationController.navigationBar.isTranslucent = false
     navigationController.navigationBar.barStyle = .black
     navigationController.navigationBar.tintColor = .white
-    if currentUserManager.signedIn(context: viewContext) { showGallery() } else { showSignIn() }
+    if currentUserManager.signedIn(context: viewContext) { showGallery() } else { showDisclaimer() }
   }
   private func showGallery() {
     let galleryVC = GalleryViewController(
@@ -85,6 +85,17 @@ class MainCoordinator {
     )
     navigationController.pushViewController(settingsVC, animated: true)
   }
+  func showStore() {
+    let storeVC = StoreViewController(storeManager: ServiceLocator.storeManager)
+    navigationController.pushViewController(storeVC, animated: true)
+  }
+  /// A signed-out user sees the disclaimer first, and reaches the sign-in screen by continuing from it.
+  private func showDisclaimer() {
+    let disclaimerVC = DisclaimerViewController(coordinator: self)
+    navigationController.setNavigationBarHidden(true, animated: false)
+    navigationController.setViewControllers([disclaimerVC], animated: false)
+  }
+  /// Replaces the disclaimer with the sign-in screen, so there is no way back to the disclaimer.
   func showSignIn() {
     let signInVC = SignInViewController(
       currentUserManager: currentUserManager,
@@ -92,7 +103,7 @@ class MainCoordinator {
       coordinator: self,
     )
     navigationController.setNavigationBarHidden(true, animated: false)
-    navigationController.setViewControllers([signInVC], animated: false)
+    navigationController.setViewControllers([signInVC], animated: true)
   }
   /// Replaces the sign-in screen with the gallery, cross-fading over `revealDuration`.
   func completeSignIn(revealDuration: TimeInterval = 0.3) {

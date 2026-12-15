@@ -1,0 +1,38 @@
+{
+  "identifier" : "6B1E1C40",
+  "nonRenewingSubscriptions" : [
+
+  ],
+  "products" : [
+    {
+      "displayPrice" : "0.99",
+      "familyShareable" : false,
+      "internalID" : "6B1E1C41",
+      "localizations" : [
+        {
+          "description" : "Merx probationis",
+          "displayName" : "Probatio",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "test.consumable",
+      "referenceName" : "Test consumable",
+      "type" : "Consumable"
+    }
+  ],
+  "settings" : {
+    "_failTransactionsEnabled" : false,
+    "_locale" : "en_US",
+    "_storefront" : "USA",
+    "_storeKitErrors" : [
+
+    ]
+  },
+  "subscriptionGroups" : [
+
+  ],
+  "version" : {
+    "major" : 4,
+    "minor" : 0
+  }
+}
