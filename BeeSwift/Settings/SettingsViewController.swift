@@ -120,7 +120,7 @@ extension SettingsViewController: UITableViewDataSource, UITableViewDelegate {
     CGFloat.leastNormalMagnitude
   }
   func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat { 20 }
-  func numberOfSections(in tableView: UITableView) -> Int { 4 }
+  func numberOfSections(in tableView: UITableView) -> Int { 5 }
   func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { 1 }
   func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
     guard
@@ -150,6 +150,10 @@ extension SettingsViewController: UITableViewDataSource, UITableViewDelegate {
       cell.imageName = "clock"
       cell.accessoryType = .none
     case 3:
+      cell.title = "Store"
+      cell.imageName = "cart"
+      cell.accessoryType = .disclosureIndicator
+    case 4:
       cell.title = "Sign out"
       cell.imageName = "rectangle.portrait.and.arrow.right"
       cell.accessoryType = .none
@@ -162,7 +166,8 @@ extension SettingsViewController: UITableViewDataSource, UITableViewDelegate {
     case 0 where HKHealthStore.isHealthDataAvailable(): coordinator?.showConfigureHealthKitIntegration()
     case 1: coordinator?.showConfigureNotifications()
     case 2: print("nothing")
-    case 3: self.signOutButtonPressed()
+    case 3: coordinator?.showStore()
+    case 4: self.signOutButtonPressed()
     default: break
     }
   }

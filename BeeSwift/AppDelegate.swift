@@ -69,6 +69,9 @@ import UIKit
       await spotlightIndexer.listenForNotifications()
     }
 
+    // StoreKit replays unfinished transactions right after launch, so listen before anything else can miss them.
+    Task { await ServiceLocator.storeManager.listenForTransactions() }
+
     backgroundUpdates.startUpdatingRegularlyInBackground()
     return true
   }

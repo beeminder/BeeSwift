@@ -85,6 +85,10 @@ class MainCoordinator {
     )
     navigationController.pushViewController(settingsVC, animated: true)
   }
+  func showStore() {
+    let storeVC = StoreViewController(storeManager: ServiceLocator.storeManager)
+    navigationController.pushViewController(storeVC, animated: true)
+  }
   /// A signed-out user sees the disclaimer first, and reaches the sign-in screen by continuing from it.
   private func showDisclaimer() {
     let disclaimerVC = DisclaimerViewController(coordinator: self)
