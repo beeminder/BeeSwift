@@ -114,8 +114,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/jdg/MBProgressHUD.git",
       "state" : {
-        "revision" : "bca42b801100b2b3a4eda0ba8dd33d858c780b0d",
-        "version" : "1.2.0"
+        "revision" : "8444805804b91425430111644e72b3e96cd93837",
+        "version" : "1.3.0"
       }
     },
     {

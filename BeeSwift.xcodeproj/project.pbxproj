@@ -1105,7 +1105,7 @@
 			repositoryURL = "https://github.com/jdg/MBProgressHUD";
 			requirement = {
 				kind = upToNextMajorVersion;
-				minimumVersion = 1.0.0;
+				minimumVersion = 1.3.0;
 			};
 		};
 		E462BA4629ADAA1C00E80EF0 /* XCRemoteSwiftPackageReference "SnapKit" */ = {
